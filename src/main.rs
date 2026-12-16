@@ -1,5 +1,6 @@
 mod config;
 mod discovery;
+mod profiles;
 mod registry;
 
 use eframe::egui;
