@@ -3,6 +3,7 @@ mod discovery;
 mod launcher;
 mod profiles;
 mod registry;
+mod system;
 mod ui;
 
 use eframe::egui;
