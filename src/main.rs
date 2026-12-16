@@ -1,5 +1,6 @@
 mod config;
 mod discovery;
+mod launcher;
 mod profiles;
 mod registry;
 
