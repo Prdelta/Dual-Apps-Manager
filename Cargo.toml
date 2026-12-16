@@ -1,0 +1,14 @@
+[package]
+name = "duales"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+eframe = "0.38.1"
+rfd = "0.18.0"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"

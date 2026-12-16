@@ -1,0 +1,91 @@
+# AGENTS.md — Dual Apps Manager (Aplicaciones Duales)
+
+Guía para agentes de código que trabajen en este repositorio.
+
+## Qué es
+
+Gestor de escritorio para **Windows** (Rust + egui) que permite ejecutar varias
+herramientas de programación con IA — **Claude Code**, **Codex CLI** y
+**OpenCode** — a la vez, cada una con su propia cuenta/suscripción. Cada "perfil"
+es una carpeta aislada; al lanzar, el gestor fija las variables de entorno de la
+app hacia esa carpeta y abre Windows Terminal. Inspirado en las Dual Apps de
+Xiaomi, pero para CLI.
+
+## Stack
+
+- **Lenguaje:** Rust estable (rustup). Verificar con `cargo --version`.
+- **GUI:** eframe/egui. Selector de archivos nativo: rfd.
+- **Config:** serde + toml (`datos/config.toml`).
+- **Errores:** anyhow. **Tests:** módulo `tests` inline + tempfile.
+
+## Comandos
+
+```powershell
+cargo build          # compilar
+cargo run            # ejecutar la GUI
+cargo test           # todos los tests
+cargo clippy -- -D warnings   # lint (debe pasar sin warnings)
+cargo fmt --check     # formato
+```
+
+## Estructura
+
+```
+src/main.rs      — entrada eframe, AppState
+src/registry.rs  — AppDef, apps built-in, overrides TOML, sustitución {profile_dir}
+src/config.rs    — Config TOML, carpeta de datos, CRUD de listas
+src/discovery.rs — detección de exes (PATH + %APPDATA%\npm)
+src/profiles.rs  — CRUD perfiles, validación nombres, login status, copiar config
+src/launcher.rs  — construcción comando wt/cmd + lanzamiento
+src/ui.rs        — pantallas egui
+datos/           — (gitignore) config.toml + perfiles/<app>/<nombre>/ con credenciales
+docs/superpowers/specs/  — diseño aprobado
+docs/superpowers/plans/  — plan de implementación
+```
+
+## Modelo de datos
+
+- Carpeta de datos: `DUALES_DATA_DIR` si existe, si no `./datos`.
+- `datos/config.toml`: overrides de apps (`[[apps]]`) y perfiles (`[[profiles]]`).
+- Ruta de perfil: `datos/perfiles/<app>/<nombre>`.
+- Placeholder `{profile_dir}` se sustituye por la ruta absoluta del perfil al lanzar.
+
+## Variables de entorno por app (verificado 2026-12)
+
+| App | Variables | Default | Login check |
+|---|---|---|---|
+| Claude Code | `CLAUDE_CONFIG_DIR` | `~/.claude` | `<perfil>\.credentials.json` |
+| Codex CLI | `CODEX_HOME` | `~/.codex` | `<perfil>\auth.json` |
+| OpenCode | `XDG_CONFIG_HOME` + `XDG_DATA_HOME` | `~/.config`, `~/.local/share` | `<perfil>\data\opencode\auth.json` |
+
+`CODEX_HOME` debe existir antes de lanzar: el lanzador hace `create_dir_all` siempre.
+
+## Convenciones
+
+- Identificadores de código en **inglés**; textos de UI en **español**.
+- Windows-first. `#[cfg(windows)]` solo si es imprescindible.
+- TDD: test fallido → implementar → pasar → commit. Commits frecuentes y atómicos.
+- Todas las rutas incrustadas en comandos generados van **entre comillas dobles**.
+- Lanzamiento: preferir `wt.exe` (Windows Terminal); fallback `cmd.exe /c start`.
+- Modo de prueba de lanzamiento: `DUALES_DRY_RUN=1` evita el spawn real.
+
+## Guardarraíles (importantes)
+
+- **Nunca** modificar ni mover la configuración global de las apps
+  (`~/.claude`, `~/.codex`, `~/.config/opencode`...). Solo leer/copiar.
+- **Nunca** commitear `datos/` (contiene credenciales). Debe estar en `.gitignore`.
+- Validar nombres de perfil: rechazar `..`, `/`, `\`, `:` y vacíos antes de
+  crear/borrar/renombrar (evita path traversal fuera de `perfiles/`).
+- No usar `unwrap` en acciones de UI; mostrar errores en un banner.
+
+## Estado del proyecto
+
+- [x] Diseño aprobado → `docs/superpowers/specs/2026-12-15-dual-apps-manager-design.md`
+- [x] Plan de implementación → `docs/superpowers/plans/2026-12-15-dual-apps-manager.md`
+- [ ] Toolchain Rust instalado (Task 1) — **pendiente en esta máquina**
+- [ ] Implementación (Tasks 1–8)
+
+## Fuera de alcance (v1)
+
+Apps GUI de escritorio, bandeja del sistema, exportar/importar perfiles,
+sandboxing/inyección DLL, soporte multiplataforma (macOS/Linux). Todo v2.
