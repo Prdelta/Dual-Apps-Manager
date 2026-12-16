@@ -177,6 +177,7 @@ mod tests {
             name: "Fake".to_string(),
             exe: "fake".to_string(),
             env: BTreeMap::new(),
+            args: vec![],
             login_check: String::new(),
             copy_from: vec![
                 source.to_string_lossy().to_string(),

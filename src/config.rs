@@ -86,6 +86,7 @@ mod tests {
                 name: "Claude Code".to_string(),
                 exe: "claude".to_string(),
                 env: BTreeMap::new(),
+                args: vec![],
                 login_check: String::new(),
                 copy_from: vec![],
             }],

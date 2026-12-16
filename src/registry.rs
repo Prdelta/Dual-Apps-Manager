@@ -9,6 +9,9 @@ pub struct AppDef {
     pub exe: String,
     /// Variables de entorno a fijar al lanzar. Los valores pueden contener `{profile_dir}`.
     pub env: BTreeMap<String, String>,
+    /// Argumentos de línea de comandos para el exe. Pueden contener `{profile_dir}`.
+    #[serde(default)]
+    pub args: Vec<String>,
     /// Ruta (puede contener `{profile_dir}`) cuyo contenido indica sesión iniciada.
     pub login_check: String,
     /// Rutas (pueden empezar por `~`) que se copian al crear un perfil con "copiar config".
@@ -29,6 +32,7 @@ pub fn builtin_apps() -> Vec<AppDef> {
             name: "Claude Code".to_string(),
             exe: "claude".to_string(),
             env: map(&[("CLAUDE_CONFIG_DIR", "{profile_dir}")]),
+            args: vec![],
             login_check: "{profile_dir}/.credentials.json".to_string(),
             copy_from: vec!["~/.claude".to_string(), "~/.claude.json".to_string()],
         },
@@ -37,6 +41,7 @@ pub fn builtin_apps() -> Vec<AppDef> {
             name: "Codex CLI".to_string(),
             exe: "codex".to_string(),
             env: map(&[("CODEX_HOME", "{profile_dir}")]),
+            args: vec![],
             login_check: "{profile_dir}/auth.json".to_string(),
             copy_from: vec!["~/.codex".to_string()],
         },
@@ -48,6 +53,7 @@ pub fn builtin_apps() -> Vec<AppDef> {
                 ("XDG_CONFIG_HOME", "{profile_dir}/config"),
                 ("XDG_DATA_HOME", "{profile_dir}/data"),
             ]),
+            args: vec![],
             login_check: "{profile_dir}/data/opencode/auth.json".to_string(),
             copy_from: vec![
                 "~/.config/opencode".to_string(),
@@ -83,6 +89,14 @@ pub fn resolve_env(app: &AppDef, profile_dir: &Path) -> BTreeMap<String, String>
 /// Resuelve una ruta plantificada (login_check, copy_from) contra el directorio del perfil.
 pub fn resolve_path(template: &str, profile_dir: &Path) -> PathBuf {
     PathBuf::from(substitute(template, profile_dir))
+}
+
+/// Resuelve los args de la app sustituyendo `{profile_dir}`.
+pub fn resolve_args(app: &AppDef, profile_dir: &Path) -> Vec<String> {
+    app.args
+        .iter()
+        .map(|a| substitute(a, profile_dir))
+        .collect()
 }
 
 #[cfg(test)]
@@ -156,6 +170,28 @@ mod tests {
         assert_eq!(
             env.get("CLAUDE_CONFIG_DIR").map(|s| s.as_str()),
             Some(r"C:\datos\perfiles\claude\trabajo")
+        );
+    }
+
+    #[test]
+    fn builtins_sinan_args() {
+        for app in builtin_apps() {
+            assert!(app.args.is_empty(), "{} no debería tener args", app.id);
+        }
+    }
+
+    #[test]
+    fn resolve_args_sustituye_placeholder() {
+        let mut app = find(&builtin_apps(), "claude");
+        app.args = vec!["--user-data-dir".to_string(), "{profile_dir}".to_string()];
+        let dir = PathBuf::from(r"C:\datos\perfiles\chrome\trabajo");
+        let args = resolve_args(&app, &dir);
+        assert_eq!(
+            args,
+            vec![
+                "--user-data-dir".to_string(),
+                r"C:\datos\perfiles\chrome\trabajo".to_string()
+            ]
         );
     }
 

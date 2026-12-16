@@ -1,4 +1,4 @@
-use crate::registry::{AppDef, resolve_env};
+use crate::registry::{AppDef, resolve_args, resolve_env};
 use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -28,11 +28,20 @@ pub fn env_prefix(envs: &BTreeMap<String, String>) -> String {
 }
 
 fn cmdline(app: &AppDef, exe: &Path, profile_dir: &Path) -> String {
-    format!(
-        "{}{}",
-        env_prefix(&resolve_env(app, profile_dir)),
-        quote(exe)
-    )
+    // El cmdline nunca debe empezar con comilla (cmd /k se la come): sin env,
+    // prefix con un `set` inocuo.
+    let envs = resolve_env(app, profile_dir);
+    let mut s = if envs.is_empty() {
+        "set \"DUALES_LAUNCH=1\" && ".to_string()
+    } else {
+        env_prefix(&envs)
+    };
+    s.push_str(&quote(exe));
+    for arg in resolve_args(app, profile_dir) {
+        s.push(' ');
+        s.push_str(&format!("\"{}\"", arg));
+    }
+    s
 }
 
 /// Construye el plan de lanzamiento. Con `wt_available` usa Windows Terminal;
@@ -71,7 +80,7 @@ pub fn build_plan(
     // que contienen espacios) con el entorno del perfil y consola nueva.
     LaunchPlan {
         program: exe.to_string_lossy().to_string(),
-        args: vec![],
+        args: resolve_args(app, profile_dir),
         env: envs,
         workdir: workdir.to_path_buf(),
     }
@@ -118,6 +127,19 @@ mod tests {
             .into_iter()
             .find(|a| a.id == "claude")
             .unwrap()
+    }
+
+    /// App tipo navegador Chromium: sin env, con args --user-data-dir.
+    fn chrome_app() -> crate::registry::AppDef {
+        crate::registry::AppDef {
+            id: "chrome".to_string(),
+            name: "Google Chrome".to_string(),
+            exe: "chrome".to_string(),
+            env: std::collections::BTreeMap::new(),
+            args: vec!["--user-data-dir".to_string(), "{profile_dir}".to_string()],
+            login_check: String::new(),
+            copy_from: vec![],
+        }
     }
 
     #[test]
@@ -209,6 +231,51 @@ mod tests {
 
     /// Serializa los tests que tocan DUALES_DRY_RUN (env vars son globales).
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn cmdline_sin_env_prefijo_set() {
+        let app = chrome_app();
+        let exe = PathBuf::from(r"C:\Program Files\Google\Chrome\Application\chrome.exe");
+        let profile_dir = PathBuf::from(r"C:\datos\perfiles\chrome\trabajo");
+        let plan = build_plan(&app, &exe, &profile_dir, &profile_dir, true);
+        let kpos = plan.args.iter().position(|a| a == "/k").expect("/k");
+        let cmdline = &plan.args[kpos + 1];
+        assert!(
+            cmdline.starts_with("set \"DUALES_LAUNCH=1\" && "),
+            "cmdline: {}",
+            cmdline
+        );
+        assert!(
+            cmdline.contains("\"--user-data-dir\""),
+            "cmdline: {}",
+            cmdline
+        );
+        assert!(
+            cmdline.contains("\"C:\\datos\\perfiles\\chrome\\trabajo\""),
+            "cmdline: {}",
+            cmdline
+        );
+    }
+
+    #[test]
+    fn plan_fallback_lleva_args_resueltos() {
+        let app = chrome_app();
+        let exe = PathBuf::from(r"C:\Program Files\Google\Chrome\Application\chrome.exe");
+        let profile_dir = PathBuf::from(r"C:\datos\perfiles\chrome\trabajo");
+        let workdir = PathBuf::from(r"C:\proyectos\demo");
+        let plan = build_plan(&app, &exe, &profile_dir, &workdir, false);
+        assert_eq!(
+            plan.program,
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+        );
+        assert_eq!(
+            plan.args,
+            vec![
+                "--user-data-dir".to_string(),
+                r"C:\datos\perfiles\chrome\trabajo".to_string()
+            ]
+        );
+    }
 
     #[test]
     fn launch_crea_carpeta_en_dry_run() {
