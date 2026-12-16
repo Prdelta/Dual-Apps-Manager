@@ -82,8 +82,19 @@ docs/superpowers/plans/  — plan de implementación
 
 - [x] Diseño aprobado → `docs/superpowers/specs/2026-12-15-dual-apps-manager-design.md`
 - [x] Plan de implementación → `docs/superpowers/plans/2026-12-15-dual-apps-manager.md`
-- [ ] Toolchain Rust instalado (Task 1) — **pendiente en esta máquina**
-- [ ] Implementación (Tasks 1–8)
+- [x] Toolchain Rust instalado (rustup 1.100.1, stable-x86_64-pc-windows-msvc)
+- [x] Implementación (Tasks 1–8) — 34 tests, clippy y fmt limpios
+- [ ] Verificación manual de GUI por el usuario (checklist del plan, Task 7 step 3)
+
+### Desviaciones del diseño (ver ledger `.superpowers/sdd/`)
+
+- eframe/egui 0.38: el trait `App` usa `fn ui(&mut self, ui: &mut egui::Ui, frame)`;
+  los paneles son un tipo único `Panel::left/top/...` con `default_size()`
+  (ya no existen `SidePanel`/`TopBottomPanel`).
+- Fallback sin Windows Terminal: spawn directo del exe con el entorno del perfil +
+  `CREATE_NEW_CONSOLE` (en vez de `cmd /c start`, whose citación se rompe con
+  `&&` y rutas con espacios). Wrappers `.cmd/.bat` se envuelven en `cmd /c "<exe>"`.
+- `AppState` vive en `src/ui.rs` (no en `main.rs`) para mantener `main.rs` pequeño.
 
 ## Fuera de alcance (v1)
 

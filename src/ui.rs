@@ -88,10 +88,8 @@ impl AppState {
 
     /// Recarga el registro de apps (built-in + overrides) y re-detecta exes.
     pub fn refresh(&mut self) {
-        self.apps = registry::apply_overrides(
-            registry::builtin_apps(),
-            self.config.app_overrides.clone(),
-        );
+        self.apps =
+            registry::apply_overrides(registry::builtin_apps(), self.config.app_overrides.clone());
         self.detected.clear();
         for app in &self.apps {
             self.detected
@@ -115,10 +113,8 @@ impl AppState {
 
     pub fn create_profile(&mut self, app_id: &str, name: &str, copy: bool) -> anyhow::Result<()> {
         let dir = profiles::create(&self.perfiles_root(), app_id, name)?;
-        if copy {
-            if let Some(app) = self.app(app_id) {
-                profiles::copy_existing_config(app, &dir)?;
-            }
+        if copy && let Some(app) = self.app(app_id) {
+            profiles::copy_existing_config(app, &dir)?;
         }
         self.config.profiles.push(Profile {
             app: app_id.to_string(),
@@ -176,9 +172,7 @@ impl AppState {
                 .iter()
                 .find(|p| p.app == app_id && p.name == name)
                 .and_then(|p| p.last_workdir.clone())
-                .unwrap_or_else(|| {
-                    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
-                })
+                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
         } else {
             PathBuf::from(workdir)
         };
@@ -277,11 +271,7 @@ impl AppState {
             let n = self.profiles_of(&app.id).len();
             let selected = self.selected_app.as_deref() == Some(app.id.as_str());
             let label = format!("{} ({})", app.name, n);
-            ui.selectable_value(
-                &mut self.selected_app,
-                Some(app.id.clone()),
-                label,
-            );
+            ui.selectable_value(&mut self.selected_app, Some(app.id.clone()), label);
             if selected {
                 let names: Vec<String> = self
                     .profiles_of(&app.id)
@@ -338,25 +328,21 @@ impl AppState {
                     } else {
                         ui.colored_label(egui::Color32::GRAY, "sin iniciar sesión");
                     }
-                    ui.with_layout(
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
-                            if ui
-                                .add_enabled(detected.is_some(), egui::Button::new("Lanzar"))
-                                .clicked()
-                            {
-                                self.open_launch_dialog(&app_id, &name);
-                            }
-                            if ui.button("Renombrar").clicked() {
-                                self.rename_target =
-                                    Some((app_id.clone(), name.clone()));
-                                self.rename_value = name.clone();
-                            }
-                            if ui.button("Eliminar").clicked() {
-                                self.delete_target = Some((app_id.clone(), name.clone()));
-                            }
-                        },
-                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add_enabled(detected.is_some(), egui::Button::new("Lanzar"))
+                            .clicked()
+                        {
+                            self.open_launch_dialog(&app_id, &name);
+                        }
+                        if ui.button("Renombrar").clicked() {
+                            self.rename_target = Some((app_id.clone(), name.clone()));
+                            self.rename_value = name.clone();
+                        }
+                        if ui.button("Eliminar").clicked() {
+                            self.delete_target = Some((app_id.clone(), name.clone()));
+                        }
+                    });
                 });
             });
         }
@@ -371,10 +357,10 @@ impl AppState {
             egui::Window::new("Nuevo perfil")
                 .open(&mut open)
                 .show(&ctx, |ui| {
-                    if let Some(id) = &selected {
-                        if let Some(app) = self.app(id) {
-                            ui.label(format!("App: {}", app.name));
-                        }
+                    if let Some(id) = &selected
+                        && let Some(app) = self.app(id)
+                    {
+                        ui.label(format!("App: {}", app.name));
                     }
                     ui.add(
                         egui::TextEdit::singleline(&mut self.new_profile_name)
@@ -471,11 +457,10 @@ impl AppState {
                     ui.label("Directorio de trabajo:");
                     ui.horizontal(|ui| {
                         ui.text_edit_singleline(&mut self.launch_workdir);
-                        if ui.button("Examinar...").clicked() {
-                            if let Some(folder) = rfd::FileDialog::new().pick_folder() {
-                                self.launch_workdir =
-                                    folder.to_string_lossy().to_string();
-                            }
+                        if ui.button("Examinar...").clicked()
+                            && let Some(folder) = rfd::FileDialog::new().pick_folder()
+                        {
+                            self.launch_workdir = folder.to_string_lossy().to_string();
                         }
                     });
                     ui.horizontal(|ui| {
@@ -513,12 +498,13 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let mut st = state(&tmp);
         st.create_profile("claude", "trabajo", false).unwrap();
-        assert!(tmp
-            .path()
-            .join("perfiles")
-            .join("claude")
-            .join("trabajo")
-            .is_dir());
+        assert!(
+            tmp.path()
+                .join("perfiles")
+                .join("claude")
+                .join("trabajo")
+                .is_dir()
+        );
         assert_eq!(st.profiles_of("claude").len(), 1);
         let st2 = AppState::for_data_dir(tmp.path().to_path_buf());
         assert_eq!(st2.profiles_of("claude").len(), 1);
@@ -551,8 +537,20 @@ mod tests {
         let mut st = state(&tmp);
         st.create_profile("claude", "viejo", false).unwrap();
         st.rename_profile("claude", "viejo", "nuevo").unwrap();
-        assert!(!tmp.path().join("perfiles").join("claude").join("viejo").exists());
-        assert!(tmp.path().join("perfiles").join("claude").join("nuevo").is_dir());
+        assert!(
+            !tmp.path()
+                .join("perfiles")
+                .join("claude")
+                .join("viejo")
+                .exists()
+        );
+        assert!(
+            tmp.path()
+                .join("perfiles")
+                .join("claude")
+                .join("nuevo")
+                .is_dir()
+        );
         assert_eq!(st.profiles_of("claude")[0].name, "nuevo");
     }
 
@@ -570,6 +568,15 @@ mod tests {
             .join(".credentials.json");
         std::fs::write(creds, "{}").unwrap();
         assert!(st.is_logged_in("claude", "trabajo"));
+    }
+
+    #[test]
+    fn config_corrupta_arranca_con_default_y_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("config.toml"), "[invalid").unwrap();
+        let st = AppState::for_data_dir(tmp.path().to_path_buf());
+        assert!(st.config.profiles.is_empty());
+        assert!(st.error.is_some());
     }
 
     #[test]

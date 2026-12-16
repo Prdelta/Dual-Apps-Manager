@@ -1,5 +1,5 @@
 use crate::registry::AppDef;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
 /// Rechaza nombres vacíos, ".", ".." y los que contienen separadores de ruta o dos puntos.
@@ -34,8 +34,7 @@ fn ensure_inside(perfiles_root: &Path, target: &Path) -> Result<PathBuf> {
 /// Crea la carpeta del perfil `<perfiles_root>/<app>/<name>`.
 pub fn create(perfiles_root: &Path, app: &str, name: &str) -> Result<PathBuf> {
     let dir = resolve(perfiles_root, app, name)?;
-    std::fs::create_dir_all(&dir)
-        .with_context(|| format!("no se pudo crear {}", dir.display()))?;
+    std::fs::create_dir_all(&dir).with_context(|| format!("no se pudo crear {}", dir.display()))?;
     ensure_inside(perfiles_root, &dir)?;
     Ok(dir)
 }
@@ -67,19 +66,19 @@ pub fn is_logged_in(login_check_path: &Path) -> bool {
 }
 
 fn expand_tilde(path: &str) -> PathBuf {
-    if let Some(rest) = path.strip_prefix('~') {
-        if let Ok(home) = std::env::var("USERPROFILE") {
-            return PathBuf::from(home).join(rest.trim_start_matches(['/', '\\']));
-        }
+    match (path.strip_prefix('~'), std::env::var("USERPROFILE")) {
+        (Some(rest), Ok(home)) => PathBuf::from(home).join(rest.trim_start_matches(['/', '\\'])),
+        _ => PathBuf::from(path),
     }
-    PathBuf::from(path)
 }
 
 fn copy_recursive(src: &Path, dst: &Path) -> Result<()> {
     if src.is_dir() {
         std::fs::create_dir_all(dst)
             .with_context(|| format!("no se pudo crear {}", dst.display()))?;
-        for entry in std::fs::read_dir(src).with_context(|| format!("no se pudo leer {}", src.display()))? {
+        for entry in
+            std::fs::read_dir(src).with_context(|| format!("no se pudo leer {}", src.display()))?
+        {
             let entry = entry?;
             copy_recursive(&entry.path(), &dst.join(entry.file_name()))?;
         }
@@ -87,8 +86,7 @@ fn copy_recursive(src: &Path, dst: &Path) -> Result<()> {
         if let Some(parent) = dst.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::copy(src, dst)
-            .with_context(|| format!("no se pudo copiar {}", src.display()))?;
+        std::fs::copy(src, dst).with_context(|| format!("no se pudo copiar {}", src.display()))?;
     }
     Ok(())
 }
