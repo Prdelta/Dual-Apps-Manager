@@ -85,7 +85,8 @@ docs/superpowers/plans/  — plan de implementación
 - [x] Toolchain Rust instalado (rustup 1.100.1, stable-x86_64-pc-windows-msvc)
 - [x] Implementación (Tasks 1–8) — 37 tests, clippy y fmt limpios
 - [x] Review final independiente + pasada de corrección (workdir del fallback, spawn directo de .cmd/.bat)
-- [ ] Verificación manual de GUI por el usuario (checklist del plan, Task 7 step 3)
+- [x] Extensión "Apps instaladas" (E1–E4) → spec/plan `2026-12-15-installed-apps-extension` — 57 tests, clippy y fmt limpios
+- [ ] Verificación manual de GUI por el usuario (checklist del plan, Task 7 step 3 + duplicar apps instaladas)
 
 ### Desviaciones del diseño
 
@@ -99,8 +100,13 @@ docs/superpowers/plans/  — plan de implementación
   empírico con rutas que contienen espacios; el envoltorio `cmd /c "<exe>"` se
   eliminó porque Rust escapa las comillas internas como `\"` y cmd no lo entiende).
 - `AppState` vive en `src/ui.rs` (no en `main.rs`) para mantener `main.rs` pequeño.
+- Extensión apps instaladas: `InstalledApp.source`/`RegSource` eliminados
+  (clippy dead_code sin lector — YAGNI). El escaneo del registro es lazy:
+  corre al abrir la vista "Apps instaladas" por primera vez y con "Re-escanear"
+  (no penaliza el arranque ni los tests).
 
-## Fuera de alcance (v1)
+## Fuera de alcance (v1.5)
 
-Apps GUI de escritorio, bandeja del sistema, exportar/importar perfiles,
-sandboxing/inyección DLL, soporte multiplataforma (macOS/Linux). Todo v2.
+Duplicación real con garantías de cualquier app GUI (sandboxing/inyección DLL),
+bandeja del sistema, exportar/importar perfiles, soporte multiplataforma
+(macOS/Linux), apps del menú Inicio/Store (UWP/.lnk). Todo v2.

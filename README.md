@@ -2,7 +2,9 @@
 
 Gestor de escritorio para **Windows** (Rust + egui) que te permite ejecutar varias
 herramientas de programación con IA a la vez, cada una con su propia cuenta o
-suscripción: **Claude Code**, **Codex CLI** y **OpenCode**.
+suscripción: **Claude Code**, **Codex CLI** y **OpenCode**. Además escanea todas
+las apps instaladas en tu PC y te permite duplicar las que lo permiten
+(navegadores con perfiles nativos, resto con redirección de datos best-effort).
 
 Cada "perfil" es una carpeta aislada; al lanzar un perfil, el gestor fija las
 variables de entorno de la herramienta hacia esa carpeta y abre Windows Terminal.
@@ -35,6 +37,30 @@ cargo run
    quieras usar en ese perfil. Queda guardada en la carpeta del perfil.
 5. Repite con otro perfil para tener otra cuenta. Puedes tener varias a la vez,
    cada una en su terminal.
+
+## Apps instaladas
+
+La barra superior tiene dos vistas:
+
+- **Herramientas CLI** — Claude Code, Codex CLI y OpenCode con perfiles
+  totalmente aislados (extensible vía `datos/config.toml`).
+- **Apps instaladas** — escanea el registro de Windows (HKLM 64/32-bit + HKCU)
+  y lista todas las apps con su categoría de duplicabilidad:
+
+| Categoría | Qué significa |
+|---|---|
+| 🟢 Duplicable (aislado) | Coincide con una herramienta conocida; se gestiona en "Herramientas CLI" |
+| 🔵 Perfiles nativos | Navegadores Chromium: duplica con `--user-data-dir` (aislamiento total) |
+| 🟡 Best-effort | Redirige `APPDATA`/`LOCALAPPDATA`/`TEMP` al perfil. Muchas apps (sobre todo Electron) aíslan sus datos; algunas pueden compartir configuración del registro o rechazar una segunda instancia |
+| ⚪ Sin ejecutable | El registro solo apunta a un icono del sistema: no duplicable |
+
+En apps best-effort y de perfiles nativos el flujo es el mismo: selecciona la
+app → **➕ Nuevo perfil** → **Lanzar**. La búsqueda filtra la lista por nombre.
+
+**Limitaciones:** solo se escanea el registro (no atajos del menú Inicio ni
+apps de la Store/UWP); "best-effort" no es garantía — cada app se comporta de
+una manera; duplicar *cualquier* app con garantía real requeriría sandboxing
+(fuera del alcance de la v1.5).
 
 ## Dónde viven los perfiles
 
