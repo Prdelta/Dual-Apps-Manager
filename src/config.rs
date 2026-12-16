@@ -55,8 +55,8 @@ pub fn load(path: &Path) -> Result<Config> {
     }
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("no se pudo leer {}", path.display()))?;
-    let mut cfg: Config = toml::from_str(&text)
-        .with_context(|| format!("config corrupto en {}", path.display()))?;
+    let mut cfg: Config =
+        toml::from_str(&text).with_context(|| format!("config corrupto en {}", path.display()))?;
     cfg.data_dir = data_dir;
     Ok(cfg)
 }

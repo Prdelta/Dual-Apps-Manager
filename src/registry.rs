@@ -141,10 +141,7 @@ mod tests {
                 ("XDG_DATA_HOME", "{profile_dir}/data"),
             ])
         );
-        assert_eq!(
-            oc.login_check,
-            "{profile_dir}/data/opencode/auth.json"
-        );
+        assert_eq!(oc.login_check, "{profile_dir}/data/opencode/auth.json");
         assert_eq!(
             oc.copy_from,
             vec!["~/.config/opencode", "~/.local/share/opencode"]

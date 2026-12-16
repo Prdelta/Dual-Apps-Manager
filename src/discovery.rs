@@ -66,9 +66,6 @@ mod tests {
     #[test]
     fn no_encuentra_inexistente() {
         let tmp = tempfile::tempdir().unwrap();
-        assert_eq!(
-            find_exe_in("nope", &[tmp.path().to_path_buf()]),
-            None
-        );
+        assert_eq!(find_exe_in("nope", &[tmp.path().to_path_buf()]), None);
     }
 }
