@@ -1,3 +1,5 @@
+mod registry;
+
 use eframe::egui;
 
 struct App;
