@@ -66,8 +66,11 @@ docs/superpowers/plans/  — plan de implementación
 - Windows-first. `#[cfg(windows)]` solo si es imprescindible.
 - TDD: test fallido → implementar → pasar → commit. Commits frecuentes y atómicos.
 - Todas las rutas incrustadas en comandos generados van **entre comillas dobles**.
-- Lanzamiento: preferir `wt.exe` (Windows Terminal); fallback `cmd.exe /c start`.
+- Lanzamiento: preferir `wt.exe` (Windows Terminal); fallback: spawn directo
+  del exe en consola nueva (los wrappers `.cmd/.bat` también van directos).
 - Modo de prueba de lanzamiento: `DUALES_DRY_RUN=1` evita el spawn real.
+- Todo cambio en `Cargo.toml` debe commitear el `Cargo.lock` regenerado
+  (si no, los builds `--locked`/`--frozen` fallan).
 
 ## Guardarraíles (importantes)
 
