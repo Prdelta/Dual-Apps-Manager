@@ -147,7 +147,7 @@ mod tests {
         let kpos = plan.args.iter().position(|a| a == "/k").expect("/k");
         let cmdline = &plan.args[kpos + 1];
         assert!(
-            cmdline.contains("set \"CLAUDE_CONFIG_DIR=\"C:\\datos\\perfiles\\claude\\trabajo\"\""),
+            cmdline.contains("set \"CLAUDE_CONFIG_DIR=C:\\datos\\perfiles\\claude\\trabajo\""),
             "cmdline: {}",
             cmdline
         );
@@ -195,7 +195,7 @@ mod tests {
         let kpos = plan.args.iter().position(|a| a == "/k").expect("/k");
         let cmdline = &plan.args[kpos + 1];
         assert!(
-            cmdline.contains("\"C:\\mi datos\\claude trabajo\""),
+            cmdline.contains("set \"CLAUDE_CONFIG_DIR=C:\\mi datos\\claude trabajo\""),
             "cmdline: {}",
             cmdline
         );
