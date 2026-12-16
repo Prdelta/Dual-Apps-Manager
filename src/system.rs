@@ -1,15 +1,8 @@
 use crate::registry::AppDef;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
 use winreg::RegKey;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RegSource {
-    Hklm64,
-    Hklm32,
-    Hkcu,
-}
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
@@ -29,7 +22,6 @@ pub struct InstalledApp {
     pub version: Option<String>,
     pub publisher: Option<String>,
     pub exe: Option<PathBuf>,
-    pub source: RegSource,
 }
 
 /// Stems de ejecutables Chromium que aceptan --user-data-dir.
@@ -119,6 +111,52 @@ pub fn categorize(app: &InstalledApp, known: &[AppDef]) -> Category {
     Category::BestEffort
 }
 
+fn best_effort_env() -> BTreeMap<String, String> {
+    [
+        ("APPDATA", "{profile_dir}/AppData/Roaming"),
+        ("LOCALAPPDATA", "{profile_dir}/AppData/Local"),
+        ("TEMP", "{profile_dir}/Temp"),
+        ("TMP", "{profile_dir}/Temp"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect()
+}
+
+/// Genera una AppDef dinámica para una app del sistema:
+/// Chromium → args `--user-data-dir` (perfil nativo); el resto → env best-effort.
+pub fn app_def_for_installed(app: &InstalledApp, taken: &[String]) -> AppDef {
+    let id = unique_slug(&app.name, taken);
+    let exe = app
+        .exe
+        .as_ref()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let chromium = categorize(app, &[]) == Category::PerfilesNativos;
+    AppDef {
+        id,
+        name: app.name.clone(),
+        exe,
+        env: if chromium {
+            BTreeMap::new()
+        } else {
+            best_effort_env()
+        },
+        args: if chromium {
+            vec![
+                "--user-data-dir".to_string(),
+                "{profile_dir}".to_string(),
+                "--no-first-run".to_string(),
+                "--no-default-browser-check".to_string(),
+            ]
+        } else {
+            vec![]
+        },
+        login_check: String::new(),
+        copy_from: vec![],
+    }
+}
+
 fn read_string(key: &RegKey, name: &str) -> Option<String> {
     key.get_value::<String, _>(name)
         .ok()
@@ -126,7 +164,7 @@ fn read_string(key: &RegKey, name: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-fn read_uninstall_key(root: RegKey, path: &str, source: RegSource, out: &mut Vec<InstalledApp>) {
+fn read_uninstall_key(root: RegKey, path: &str, out: &mut Vec<InstalledApp>) {
     let Ok(key) = root.open_subkey_with_flags(path, KEY_READ) else {
         return;
     };
@@ -148,7 +186,6 @@ fn read_uninstall_key(root: RegKey, path: &str, source: RegSource, out: &mut Vec
             version: read_string(&sub, "DisplayVersion"),
             publisher: read_string(&sub, "Publisher"),
             exe,
-            source,
         });
     }
 }
@@ -159,27 +196,22 @@ pub fn enumerate_installed() -> Vec<InstalledApp> {
     read_uninstall_key(
         RegKey::predef(HKEY_LOCAL_MACHINE),
         r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-        RegSource::Hklm64,
         &mut out,
     );
     read_uninstall_key(
         RegKey::predef(HKEY_LOCAL_MACHINE),
         r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
-        RegSource::Hklm32,
         &mut out,
     );
     read_uninstall_key(
         RegKey::predef(HKEY_CURRENT_USER),
         r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-        RegSource::Hkcu,
         &mut out,
     );
     // Dedupe por (nombre en minúsculas, versión) y orden por nombre.
     let mut seen: HashSet<(String, String)> = HashSet::new();
-    out.retain(|a| {
-        seen.insert((a.name.to_lowercase(), a.version.clone().unwrap_or_default()))
-    });
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.retain(|a| seen.insert((a.name.to_lowercase(), a.version.clone().unwrap_or_default())));
+    out.sort_by_key(|a| a.name.to_lowercase());
     out
 }
 
@@ -194,7 +226,6 @@ mod tests {
             version: None,
             publisher: None,
             exe: exe.map(PathBuf::from),
-            source: RegSource::Hklm64,
         }
     }
 
@@ -236,10 +267,7 @@ mod tests {
 
     #[test]
     fn slug_unico() {
-        assert_eq!(
-            unique_slug("Mi App", &[ "mi-app".to_string() ]),
-            "mi-app-2"
-        );
+        assert_eq!(unique_slug("Mi App", &["mi-app".to_string()]), "mi-app-2");
         assert_eq!(unique_slug("Otra App", &["mi-app".to_string()]), "otra-app");
     }
 
@@ -279,6 +307,57 @@ mod tests {
             Some(r"C:\Users\x\AppData\Local\Discord\Update.exe"),
         );
         assert_eq!(categorize(&discord, &[]), Category::BestEffort);
+    }
+
+    #[test]
+    fn app_def_chromium_lleva_args() {
+        let chrome = app(
+            "Google Chrome",
+            Some(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+        );
+        let def = app_def_for_installed(&chrome, &[]);
+        assert_eq!(def.id, "google-chrome");
+        assert!(def.env.is_empty());
+        assert_eq!(def.args[0], "--user-data-dir");
+        assert_eq!(def.args[1], "{profile_dir}");
+        assert!(def.login_check.is_empty());
+        assert!(def.copy_from.is_empty());
+    }
+
+    #[test]
+    fn app_def_best_effort_lleva_env() {
+        let discord = app(
+            "Discord",
+            Some(r"C:\Users\x\AppData\Local\Discord\Discord.exe"),
+        );
+        let def = app_def_for_installed(&discord, &[]);
+        assert!(def.args.is_empty());
+        assert_eq!(
+            def.env.get("APPDATA").map(|s| s.as_str()),
+            Some("{profile_dir}/AppData/Roaming")
+        );
+        assert_eq!(
+            def.env.get("LOCALAPPDATA").map(|s| s.as_str()),
+            Some("{profile_dir}/AppData/Local")
+        );
+        assert_eq!(
+            def.env.get("TEMP").map(|s| s.as_str()),
+            Some("{profile_dir}/Temp")
+        );
+        assert_eq!(
+            def.env.get("TMP").map(|s| s.as_str()),
+            Some("{profile_dir}/Temp")
+        );
+    }
+
+    #[test]
+    fn app_def_ids_unicos() {
+        let a = app("Mi App", Some(r"C:\a\mi app.exe"));
+        let b = app("Mi App", Some(r"C:\b\mi app.exe"));
+        let def_a = app_def_for_installed(&a, &[]);
+        let def_b = app_def_for_installed(&b, &[def_a.id.clone()]);
+        assert_eq!(def_a.id, "mi-app");
+        assert_eq!(def_b.id, "mi-app-2");
     }
 
     #[test]
