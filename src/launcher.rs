@@ -1,7 +1,7 @@
-use crate::registry::{resolve_env, AppDef};
-use anyhow::{Context, Result};
+use crate::registry::{AppDef, resolve_env};
+use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
 pub struct LaunchPlan {
@@ -10,6 +10,8 @@ pub struct LaunchPlan {
     /// Entorno a añadir al spawn directo (fallback sin Windows Terminal).
     /// Vacío en la ruta wt.exe (ahí el entorno viaja en el cmdline de cmd).
     pub env: BTreeMap<String, String>,
+    /// Directorio de trabajo del proceso lanzado (el elegido por el usuario).
+    pub workdir: PathBuf,
 }
 
 fn quote(path: &Path) -> String {
@@ -61,25 +63,17 @@ pub fn build_plan(
                 cmdline(app, exe, profile_dir),
             ],
             env: BTreeMap::new(),
+            workdir: workdir.to_path_buf(),
         };
     }
-    let ext = exe
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    if ext == "cmd" || ext == "bat" {
-        // Los wrappers batch necesitan cmd /c con citación simple.
-        LaunchPlan {
-            program: "cmd.exe".to_string(),
-            args: vec!["/c".to_string(), quote(exe)],
-            env: envs,
-        }
-    } else {
-        LaunchPlan {
-            program: exe.to_string_lossy().to_string(),
-            args: vec![],
-            env: envs,
-        }
+    // Fallback sin Windows Terminal: spawn directo (exe o wrapper .cmd/.bat —
+    // CreateProcess los ejecuta directamente, verificado por probe con rutas
+    // que contienen espacios) con el entorno del perfil y consola nueva.
+    LaunchPlan {
+        program: exe.to_string_lossy().to_string(),
+        args: vec![],
+        env: envs,
+        workdir: workdir.to_path_buf(),
     }
 }
 
@@ -88,11 +82,19 @@ pub fn build_plan(
 pub fn launch(plan: &LaunchPlan, profile_dir: &Path) -> Result<()> {
     std::fs::create_dir_all(profile_dir)
         .with_context(|| format!("no se pudo crear {}", profile_dir.display()))?;
+    if !plan.workdir.exists() {
+        bail!(
+            "el directorio de trabajo no existe: {}",
+            plan.workdir.display()
+        );
+    }
     if std::env::var("DUALES_DRY_RUN").is_ok() {
         return Ok(());
     }
     let mut cmd = std::process::Command::new(&plan.program);
-    cmd.args(&plan.args).envs(&plan.env);
+    cmd.args(&plan.args)
+        .envs(&plan.env)
+        .current_dir(&plan.workdir);
     #[cfg(windows)]
     if !plan.env.is_empty() {
         // Consola nueva para el spawn directo (el wt.exe ya es GUI).
@@ -152,7 +154,10 @@ mod tests {
             cmdline
         );
         assert!(cmdline.contains("\"C:\\tools\\claude.exe\""));
-        assert!(cmdline.starts_with("set "), "el cmdline debe empezar por set (citación cmd)");
+        assert!(
+            cmdline.starts_with("set "),
+            "el cmdline debe empezar por set (citación cmd)"
+        );
     }
 
     #[test]
@@ -171,18 +176,18 @@ mod tests {
     }
 
     #[test]
-    fn plan_cmd_envuelve_batch() {
+    fn plan_cmd_spawn_directo() {
         let app = claude();
         let exe = PathBuf::from(r"C:\Users\x\AppData\Roaming\npm\claude.cmd");
         let profile_dir = PathBuf::from(r"C:\datos\perfiles\claude\trabajo");
         let workdir = PathBuf::from(r"C:\proyectos\demo");
         let plan = build_plan(&app, &exe, &profile_dir, &workdir, false);
-        assert_eq!(plan.program, "cmd.exe");
-        assert_eq!(
-            plan.args,
-            vec!["/c".to_string(), "\"C:\\Users\\x\\AppData\\Roaming\\npm\\claude.cmd\"".to_string()]
-        );
+        // CreateProcess ejecuta .cmd/.bat directamente (verificado por probe con
+        // rutas que contienen espacios): no hace falta envolver en cmd /c.
+        assert_eq!(plan.program, r"C:\Users\x\AppData\Roaming\npm\claude.cmd");
+        assert!(plan.args.is_empty());
         assert!(plan.env.contains_key("CLAUDE_CONFIG_DIR"));
+        assert_eq!(plan.workdir, workdir);
     }
 
     #[test]
@@ -202,8 +207,12 @@ mod tests {
         assert!(cmdline.contains("\"C:\\mi tools\\claude.exe\""));
     }
 
+    /// Serializa los tests que tocan DUALES_DRY_RUN (env vars son globales).
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn launch_crea_carpeta_en_dry_run() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = tempfile::tempdir().unwrap();
         let profile_dir = tmp.path().join("perfiles").join("claude").join("trabajo");
         let app = claude();
@@ -215,5 +224,75 @@ mod tests {
         unsafe { std::env::remove_var("DUALES_DRY_RUN") };
         result.unwrap();
         assert!(profile_dir.is_dir());
+    }
+
+    #[test]
+    fn plan_lleva_workdir() {
+        let app = claude();
+        let exe = PathBuf::from(r"C:\tools\claude.exe");
+        let profile_dir = PathBuf::from(r"C:\datos\perfiles\claude\trabajo");
+        let workdir = PathBuf::from(r"C:\proyectos\demo");
+        let plan_wt = build_plan(&app, &exe, &profile_dir, &workdir, true);
+        assert_eq!(plan_wt.workdir, workdir);
+        let plan_directo = build_plan(&app, &exe, &profile_dir, &workdir, false);
+        assert_eq!(plan_directo.workdir, workdir);
+        let plan_batch = build_plan(
+            &app,
+            &PathBuf::from(r"C:\npm\claude.cmd"),
+            &profile_dir,
+            &workdir,
+            false,
+        );
+        assert_eq!(plan_batch.workdir, workdir);
+    }
+
+    #[test]
+    fn launch_rechaza_workdir_inexistente() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let profile_dir = tmp.path().join("perfil");
+        let workdir = tmp.path().join("no-existe");
+        let app = claude();
+        let exe = PathBuf::from(r"C:\tools\claude.exe");
+        let plan = build_plan(&app, &exe, &profile_dir, &workdir, true);
+        let err = launch(&plan, &profile_dir).unwrap_err();
+        assert!(err.to_string().contains("no existe"), "{:#}", err);
+    }
+
+    /// Test de integración real: spawnea un batch fake vía el plan de fallback
+    /// y verifica que el entorno del perfil y el workdir llegan al proceso.
+    #[test]
+    fn launch_real_propaga_env_y_workdir() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().unwrap();
+        let profile_dir = tmp.path().join("perfil");
+        let workdir = tmp.path().join("trabajo");
+        std::fs::create_dir_all(&workdir).unwrap();
+        let script = tmp.path().join("fake.cmd");
+        std::fs::write(
+            &script,
+            "@echo off\r\n>out.txt echo %CLAUDE_CONFIG_DIR%\r\n",
+        )
+        .unwrap();
+        let app = claude();
+        let plan = build_plan(&app, &script, &profile_dir, &workdir, false);
+        unsafe { std::env::remove_var("DUALES_DRY_RUN") };
+        launch(&plan, &profile_dir).unwrap();
+        let out = workdir.join("out.txt");
+        let mut content = String::new();
+        for _ in 0..50 {
+            if out.exists() {
+                content = std::fs::read_to_string(&out).unwrap_or_default();
+                if !content.trim().is_empty() {
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(
+            content.contains(&profile_dir.to_string_lossy().to_string()),
+            "out.txt no recibió el entorno del perfil: {:?}",
+            content
+        );
     }
 }

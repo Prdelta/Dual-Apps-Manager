@@ -86,14 +86,17 @@ docs/superpowers/plans/  — plan de implementación
 - [x] Implementación (Tasks 1–8) — 34 tests, clippy y fmt limpios
 - [ ] Verificación manual de GUI por el usuario (checklist del plan, Task 7 step 3)
 
-### Desviaciones del diseño (ver ledger `.superpowers/sdd/`)
+### Desviaciones del diseño
 
 - eframe/egui 0.38: el trait `App` usa `fn ui(&mut self, ui: &mut egui::Ui, frame)`;
   los paneles son un tipo único `Panel::left/top/...` con `default_size()`
   (ya no existen `SidePanel`/`TopBottomPanel`).
 - Fallback sin Windows Terminal: spawn directo del exe con el entorno del perfil +
-  `CREATE_NEW_CONSOLE` (en vez de `cmd /c start`, whose citación se rompe con
-  `&&` y rutas con espacios). Wrappers `.cmd/.bat` se envuelven en `cmd /c "<exe>"`.
+  `CREATE_NEW_CONSOLE` (en vez de `cmd /c start`, cuya citación se rompe con
+  `&&` y rutas con espacios). Los wrappers `.cmd/.bat` también se spawnean
+  directamente: CreateProcess los ejecuta sin envoltorio (verificado por probe
+  empírico con rutas que contienen espacios; el envoltorio `cmd /c "<exe>"` se
+  eliminó porque Rust escapa las comillas internas como `\"` y cmd no lo entiende).
 - `AppState` vive en `src/ui.rs` (no en `main.rs`) para mantener `main.rs` pequeño.
 
 ## Fuera de alcance (v1)
