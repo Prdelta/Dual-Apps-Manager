@@ -37,6 +37,9 @@ pub fn parse_display_icon(raw: &str) -> Option<PathBuf> {
         Some((p, idx)) if !idx.is_empty() && idx.chars().all(|c| c.is_ascii_digit()) => p.trim(),
         _ => raw,
     };
+    // Muchos instaladores envuelven DisplayIcon en comillas; las rutas de
+    // Windows no pueden contener `"` así que quitarlas es seguro.
+    let path = path.trim_matches('"');
     if path.is_empty() {
         None
     } else {
@@ -256,6 +259,19 @@ mod tests {
     #[test]
     fn parse_display_icon_vacio() {
         assert_eq!(parse_display_icon(""), None);
+    }
+
+    #[test]
+    fn parse_display_icon_ruta_entre_comillas() {
+        // Muchos instaladores envuelven DisplayIcon en comillas.
+        assert_eq!(
+            parse_display_icon(r#""C:\Program Files\App\app.exe",0"#),
+            Some(PathBuf::from(r"C:\Program Files\App\app.exe"))
+        );
+        assert_eq!(
+            parse_display_icon(r#""C:\Tools\claude.exe""#),
+            Some(PathBuf::from(r"C:\Tools\claude.exe"))
+        );
     }
 
     #[test]
