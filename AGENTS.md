@@ -83,7 +83,8 @@ docs/superpowers/plans/  — plan de implementación
 - [x] Diseño aprobado → `docs/superpowers/specs/2026-12-15-dual-apps-manager-design.md`
 - [x] Plan de implementación → `docs/superpowers/plans/2026-12-15-dual-apps-manager.md`
 - [x] Toolchain Rust instalado (rustup 1.100.1, stable-x86_64-pc-windows-msvc)
-- [x] Implementación (Tasks 1–8) — 34 tests, clippy y fmt limpios
+- [x] Implementación (Tasks 1–8) — 37 tests, clippy y fmt limpios
+- [x] Review final independiente + pasada de corrección (workdir del fallback, spawn directo de .cmd/.bat)
 - [ ] Verificación manual de GUI por el usuario (checklist del plan, Task 7 step 3)
 
 ### Desviaciones del diseño
