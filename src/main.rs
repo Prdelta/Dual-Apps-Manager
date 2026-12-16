@@ -1,3 +1,4 @@
+mod config;
 mod registry;
 
 use eframe::egui;
